@@ -1,3 +1,4 @@
 [submodule "submodules/iob_ibex"]
 	path = submodules/iob_ibex
 	url = https://github.com/OJaimeDelas/iob-ibex.git
+	branch = main
