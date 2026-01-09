@@ -16,7 +16,7 @@ def setup(py_params_dict):
             **py_params_dict,
             "cpu": "iob_ibex",
             # Memory address width
-            "mem_addr_w": 15,  # the default 18 are not visible in xcelium
+            "mem_addr_w": 18,  # the default 18 are not visible in xcelium
             # "data_w": 39, # 32bits data + 7 parity
             "system_attributes": {
                 "confs": [
@@ -49,6 +49,14 @@ def setup(py_params_dict):
                             "type": "rs232",
                         },
                     },
+                    # {
+                    #     # UART1 for fault injection
+                    #     "name": "uart1_m",
+                    #     "descr": "UART1 interface for fault injection",
+                    #     "signals": {
+                    #         "type": "rs232",
+                    #     },
+                    # },
                     # NOTE: Add other ports here.
                 ],
                 "subblocks": [

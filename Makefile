@@ -15,16 +15,22 @@ USE_INTMEM ?= 1
 USE_EXTMEM ?= 0
 INIT_MEM ?= 1
 
-# TMR config generation parameters
-# for fatori-v usage
-TMR_SCRIPT   		?= select_tmr.py
-TMR_WRAP_FILE     	?= wrapped_registers.json
-TMR_PERCENT 		?= 0
-TMR_SEED     		?=
-TMR_FORCED_FILE   	?= forced_enabled_files.json         	# JSON with forced-enable registers/files
-TMR_FILE_INCLUDE  	?= 1        							# set to 1 to include forced regs in percentage
-TMR_DIS_FLAGS     	?= dis_flags.json         				# JSON with disable flags
-VERBOSE           	?= 1        							# set to 1 for debug output
+# Vivado customization hooks directory (relative to maindir)
+# Example: VIVADO_INPUT=hardware/fpga/vivado/my_tcl_hooks/
+VIVADO_INPUT ?=
+
+# Optional benchmark directory (empty = use default hello_world)
+BENCHMARK_DIR ?=
+
+# Convert to absolute path if provided (so it works from build dir)
+ifneq ($(VIVADO_INPUT),)
+    VIVADO_INPUT_ABS := $(shell cd $(VIVADO_INPUT) 2>/dev/null && pwd)
+    ifeq ($(VIVADO_INPUT_ABS),)
+        $(error VIVADO_INPUT path does not exist: $(VIVADO_INPUT))
+    endif
+else
+    VIVADO_INPUT_ABS :=
+endif
 
 VERSION ?=$(shell cat iob_soc.py | grep version | cut -d '"' -f 4)
 
@@ -41,18 +47,6 @@ ibex-setup:
 
 	@echo "=== Copying Ibex files to build directory ==="
 	$(MAKE) -C submodules/iob_ibex copy-ibex COPY_DIR=../../../$(CORE)_V$(VERSION)/hardware/src/
-
-	@echo "=== Generating TMR configuration ==="
-	$(MAKE) -C submodules/iob_ibex tmr-config \
-		TMR_FINAL_FOLDER=../../../$(CORE)_V$(VERSION)/hardware/src \
-		TMR_SCRIPT=$(TMR_SCRIPT) \
-		TMR_WRAP_FILE=$(TMR_WRAP_FILE) \
-		TMR_FORCED_FILE=$(TMR_FORCED_FILE) \
-		TMR_FILE_INCLUDE=$(TMR_FILE_INCLUDE) \
-		TMR_DIS_FLAGS=$(TMR_DIS_FLAGS) \
-		TMR_PERCENT=$(TMR_PERCENT) \
-		TMR_SEED=$(TMR_SEED) \
-		VERBOSE=$(VERBOSE)
 
 	@echo "=== Cleaning temporary Ibex build files ==="
 	$(MAKE) -C submodules/iob_ibex clean-ibex
@@ -90,14 +84,22 @@ sim-test:
 fpga-run:
 	nix-shell --run "make clean setup"
 	make ibex-setup 
-	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/ fpga-fw-build BOARD=$(BOARD)"
-	make -C ../$(CORE)_V$(VERSION)/ fpga-run BOARD=$(BOARD)
+	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/ fpga-fw-build BOARD=$(BOARD) BENCHMARK_DIR='$(BENCHMARK_DIR)'"
+	make -C ../$(CORE)_V$(VERSION)/ fpga-run BOARD=$(BOARD) VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
+
+fpga-fw-br:
+	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/ fw-clean"
+	rm -f ../$(CORE)_V$(VERSION)/hardware/fpga/*.bin ../iob_soc_V1.0/hardware/fpga/*.hex
+	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/ fpga-fw-build BOARD=$(BOARD) BENCHMARK_DIR='$(BENCHMARK_DIR)'"
+	rm -f ../$(CORE)_V$(VERSION)/hardware/fpga/iob_soc_firmware.hex
+	make -C ../$(CORE)_V$(VERSION)/hardware/fpga iob_soc_firmware.hex
+	make -C ../$(CORE)_V$(VERSION)/ fpga-run BOARD=$(BOARD) VIVADO_INPUT='$(VIVADO_INPUT_ABS)' INIT_MEM=0
 
 fpga-test:
-	make clean setup fpga-run BOARD=iob_cyclonev_gt_dk USE_INTMEM=1 USE_EXTMEM=0 INIT_MEM=1 
-	make clean setup fpga-run BOARD=iob_cyclonev_gt_dk USE_INTMEM=0 USE_EXTMEM=1 INIT_MEM=0 
-	make clean setup fpga-run BOARD=iob_aes_ku040_db_g USE_INTMEM=1 USE_EXTMEM=0 INIT_MEM=1 
-	make clean setup fpga-run BOARD=iob_aes_ku040_db_g USE_INTMEM=0 USE_EXTMEM=1 INIT_MEM=0 
+	make clean setup fpga-run BOARD=iob_cyclonev_gt_dk USE_INTMEM=1 USE_EXTMEM=0 INIT_MEM=1 VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
+	make clean setup fpga-run BOARD=iob_cyclonev_gt_dk USE_INTMEM=0 USE_EXTMEM=1 INIT_MEM=0 VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
+	make clean setup fpga-run BOARD=iob_aes_ku040_db_g USE_INTMEM=1 USE_EXTMEM=0 INIT_MEM=1 VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
+	make clean setup fpga-run BOARD=iob_aes_ku040_db_g USE_INTMEM=0 USE_EXTMEM=1 INIT_MEM=0 VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
 
 syn-build: clean
 	nix-shell --run "make clean setup"
@@ -158,7 +160,7 @@ tester-sim-run:
 tester-fpga-run:
 	nix-shell --run "make clean setup"
 	make ibex-setup
-	nix-shell --run " make -C ../$(CORE)_V$(VERSION)/tester/ fpga-fw-build BOARD=$(BOARD)"
-	make -C ../$(CORE)_V$(VERSION)/tester/ fpga-run BOARD=$(BOARD)
+	nix-shell --run " make -C ../$(CORE)_V$(VERSION)/tester/ fpga-fw-build BOARD=$(BOARD) BENCHMARK_DIR='$(BENCHMARK_DIR)'"
+	make -C ../$(CORE)_V$(VERSION)/tester/ fpga-run BOARD=$(BOARD) VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
 
 .PHONY: tester-sim-run tester-fpga-run

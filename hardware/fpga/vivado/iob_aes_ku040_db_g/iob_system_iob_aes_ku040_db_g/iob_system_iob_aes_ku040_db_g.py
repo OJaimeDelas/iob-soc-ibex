@@ -11,7 +11,7 @@ def setup(py_params_dict):
 
     attributes_dict = {
         "name": params["name"] + "_iob_aes_ku040_db_g",
-        "generate_hw": True,
+        "generate_hw": False,
         #
         # Configuration
         #
@@ -89,6 +89,14 @@ def setup(py_params_dict):
                 {"name": "rxd_i", "width": "1"},
             ],
         },
+        # {
+        #     "name": "uart1_io",
+        #     "descr": "UART1 for fault injection",
+        #     "signals": [
+        #         {"name": "uart1_txd_o", "width": "1"},
+        #         {"name": "uart1_rxd_i", "width": "1"},
+        #     ],
+        # },
     ]
     if params["use_extmem"]:
         attributes_dict["ports"] += [
@@ -159,6 +167,14 @@ def setup(py_params_dict):
                 {"name": "high", "width": "1"},
             ],
         },
+        # {
+        #     "name": "uart1_int",
+        #     "descr": "UART1 internal signals for fault injection",
+        #     "signals": [
+        #         {"name": "uart1_rxd_i"},
+        #         {"name": "uart1_txd_o"},
+        #     ],
+        # },
     ]
     if params["use_extmem"]:
         attributes_dict["wires"] += [
@@ -305,6 +321,7 @@ def setup(py_params_dict):
             "connect": {
                 "clk_en_rst_s": "clk_en_rst",
                 "rs232_m": "rs232_int",
+                # "uart1_m": "uart1_int",
             },
             "dest_dir": "hardware/common_src",
         },

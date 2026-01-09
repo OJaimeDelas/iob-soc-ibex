@@ -6,7 +6,7 @@
 
 let
   py2hwsw_commit = "dd90c40e46da58dffe44c17547ee4d1dcaa53e9b"; # Replace with the desired commit.
-  py2hwsw_sha256 = "sha256-hbXznM77AtqsqoTTQbbUytVovaPzIsrgoTtMsgR0mYY="; # Replace with the actual SHA256 hash.
+  py2hwsw_sha256 = "sha256-hbXznM77AtqsqoTTQbbUytVovaPzIsrgoTtMsgR0mYY=";
   # Get local py2hwsw root from `PY2HWSW_ROOT` env variable
   py2hwswRoot = builtins.getEnv "PY2HWSW_ROOT";
 
