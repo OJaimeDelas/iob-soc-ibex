@@ -87,13 +87,18 @@ fpga-run:
 	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/ fpga-fw-build BOARD=$(BOARD) BENCHMARK_DIR='$(BENCHMARK_DIR)'"
 	make -C ../$(CORE)_V$(VERSION)/ fpga-run BOARD=$(BOARD) VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
 
-fpga-fw-br:
-	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/ fw-clean"
-	rm -f ../$(CORE)_V$(VERSION)/hardware/fpga/*.bin ../iob_soc_V1.0/hardware/fpga/*.hex
+
+fpga-bit-only:
+	nix-shell --run "make clean setup"
+	make ibex-setup
+	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/ fpga-build BOARD=$(BOARD) VIVADO_INPUT='$(VIVADO_INPUT_ABS)'"
+
+fpga-fw-run:
+	rm -f ../$(CORE)_V$(VERSION)/hardware/fpga/*.bin ../$(CORE)_V$(VERSION)/hardware/fpga/*.hex
+	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/software clean"
 	nix-shell --run "make -C ../$(CORE)_V$(VERSION)/ fpga-fw-build BOARD=$(BOARD) BENCHMARK_DIR='$(BENCHMARK_DIR)'"
-	rm -f ../$(CORE)_V$(VERSION)/hardware/fpga/iob_soc_firmware.hex
 	make -C ../$(CORE)_V$(VERSION)/hardware/fpga iob_soc_firmware.hex
-	make -C ../$(CORE)_V$(VERSION)/ fpga-run BOARD=$(BOARD) VIVADO_INPUT='$(VIVADO_INPUT_ABS)' INIT_MEM=0
+	make -C ../$(CORE)_V$(VERSION)/ fpga-run BOARD=$(BOARD) VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
 
 fpga-test:
 	make clean setup fpga-run BOARD=iob_cyclonev_gt_dk USE_INTMEM=1 USE_EXTMEM=0 INIT_MEM=1 VIVADO_INPUT='$(VIVADO_INPUT_ABS)'
