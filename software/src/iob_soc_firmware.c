@@ -77,6 +77,22 @@ static void metrics_send_file(void) {
   uart_puts("========================================\n\n");
 }
 
+// Send sync file for FI system
+static void send_sync_file(void) {
+  // Create small buffer for sync file
+  static char sync_buffer[] = "fi system starter\n";
+  int sync_size = sizeof(sync_buffer) - 1; // Exclude null terminator
+  
+  uart_puts("\n");
+  printf("Buffer size: %d bytes\n", sync_size);
+  uart_puts("Sending via UART...\n\n");
+
+  // Send the sync buffer as a file
+  uart_sendfile("sync_file.sync", sync_size, sync_buffer);
+
+  uart_puts("Sync file sent successfully!\n\n");
+}
+
 //=============================================================================
 // Main Entry Point
 //=============================================================================
@@ -114,6 +130,12 @@ int main(void) {
   //=========================================================================
 
   uart_puts("\n=================================================\n");
+  uart_puts("\n=================================================\n");
+  uart_puts("=== Sending FI Sync FIle ===\n\n");
+
+  // The FI system expects a sync file to know when to start injecting faults
+  send_sync_file();
+  
   uart_puts("\n=================================================\n");
   uart_puts("=== Running Benchmark ===\n\n");
 
