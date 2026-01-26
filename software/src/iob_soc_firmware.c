@@ -79,18 +79,57 @@ static void metrics_send_file(void) {
 
 // Send sync file for FI system
 static void send_sync_file(void) {
-  // Create small buffer for sync file
-  static char sync_buffer[] = "fi system starter\n";
-  int sync_size = sizeof(sync_buffer) - 1; // Exclude null terminator
+ 
+  // Create buffer for sync file
+  static char sync_buffer[] = "WAIT\n";
+  int sync_size = sizeof(sync_buffer) - 1;
   
   uart_puts("\n");
   printf("Buffer size: %d bytes\n", sync_size);
   uart_puts("Sending via UART...\n\n");
 
-  // Send the sync buffer as a file
+  // Send the sync signal to FI system
   uart_sendfile("sync_file.sync", sync_size, sync_buffer);
+  uart_puts("Sync file sent successfully!\n");
 
-  uart_puts("Sync file sent successfully!\n\n");
+}
+
+// Poll for sync acknowledgment by checking file contents
+static void recv_sync_file(void) {
+  static char sync_buffer[32];
+  int max_attempts = 100000;
+  int attempt = 0;
+  
+  uart_puts("\n");
+  uart_puts("=== Waiting for FI System Ready ===\n");
+  
+  while (attempt < max_attempts) {
+    // Read the file (now guaranteed to exist with "WAIT" content)
+    int ack_size = uart_recvfile("sync_file.sync", sync_buffer);
+    
+    // Check if FI system has updated it to "READY"
+    if (ack_size >= 5 && 
+        sync_buffer[0] == 'R' && 
+        sync_buffer[1] == 'E' && 
+        sync_buffer[2] == 'A' && 
+        sync_buffer[3] == 'D' && 
+        sync_buffer[4] == 'Y') {
+      uart_puts("FI System ready - proceeding!\n\n");
+      return;
+    }
+    
+    // Not ready yet
+    if (attempt % 1000 == 0) {
+      printf("Polling attempt %d/%d...\n", attempt, max_attempts);
+    }
+    
+    // Delay before next poll
+    for (volatile int i = 0; i < 100000; i++);
+    
+    attempt++;
+  }
+  
+  uart_puts("Warning: Timeout waiting for FI system\n\n");
 }
 
 //=============================================================================
@@ -135,6 +174,7 @@ int main(void) {
 
   // The FI system expects a sync file to know when to start injecting faults
   send_sync_file();
+  recv_sync_file(); // Ack handshake
   
   uart_puts("\n=================================================\n");
   uart_puts("=== Running Benchmark ===\n\n");
