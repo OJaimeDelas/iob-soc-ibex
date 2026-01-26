@@ -6,4 +6,8 @@
 #define METRICS_LAYER 4
 #endif
 
+#ifndef FATORI_FI
+#define FATORI_FI 0
+#endif
+
 #endif
