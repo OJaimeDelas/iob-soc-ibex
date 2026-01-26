@@ -3,7 +3,7 @@
 
 // FATORI Fault Tolerance Layer (set via -DMETRICS_LAYER=X)
 #ifndef METRICS_LAYER
-#define METRICS_LAYER 4
+#define METRICS_LAYER 1
 #endif
 
 #ifndef FATORI_FI

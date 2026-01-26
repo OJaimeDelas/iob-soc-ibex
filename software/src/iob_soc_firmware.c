@@ -171,11 +171,10 @@ int main(void) {
 
   // The FI system expects a sync file to know when to start injecting faults
   send_sync_file();
-  if (FATORI_FI == 1){
+  if (FATORI_FI == 1) {
 
     // The FI ack
     recv_sync_file();
-  
   }
 
   uart_puts("\n=================================================\n");
