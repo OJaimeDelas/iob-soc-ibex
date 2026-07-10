@@ -1,50 +1,11 @@
+// =============================================================================
+// FATORI-V • Software Layer CSR Access Library
+// File: iob_csr.h
+// -----------------------------------------------------------------------------
+// Inline read functions for all RISC-V CSRs: standard counters, HPM, FATORI.
+// =============================================================================
 // SPDX-FileCopyrightText: 2025 IObundle
 // SPDX-License-Identifier: MIT
-//
-// =============================================================================
-// FATORI-V: RISC-V CSR Access Library for Performance and Fault Tolerance
-// =============================================================================
-//
-// This library provides inline functions to read RISC-V CSRs for:
-// 1. Standard performance counters (mcycle, minstret)
-// 2. Hardware Performance Monitors (HPM counters 3-12)
-// 3. FATORI Fault Tolerance Metrics (Layer-gated, 0xBC0-0xBC8)
-//
-// METRICS_LAYER DEFINITIONS:
-// --------------------------
-// Layer 0: Baseline - only mcycle/minstret (no HPM, no FATORI)
-//          - CSRs: 0xB00 (mcycle), 0xB02 (minstret) + high halves
-//
-// Layer 1: Performance Monitoring - adds HPM counters
-//          - CSRs: + 0xB03-0xB0C (mhpmcounter3-12)
-//          - Enables: memory stalls, loads/stores, branches, etc.
-//
-// Layer 2: Basic Error Counting - adds FATORI error counters
-//          - CSRs: + 0xBC0 (err_cnt), 0xBC1 (minor_cnt), 0xBC2 (major_cnt)
-//          - Requires: FATORI_FT_LAYER_1 in hardware
-//
-// Layer 3: Correction Tracking - adds correction counter
-//          - CSRs: + 0xBC3 (corrected_cnt)
-//          - Requires: FATORI_FT_LAYER_1 + _2 in hardware
-//
-// Layer 4: Detection Latency - adds timing metrics
-//          - CSRs: + 0xBC4 (cycles_min), 0xBC5 (cycles_maj), 0xBC6
-//          (detect_latency)
-//          - Requires: FATORI_FT_LAYER_1 + _2 + _3 in hardware
-//
-// Layer 5: Latency Statistics - adds statistical accumulators
-//          - CSRs: + 0xBC7 (latency_sum), 0xBC8 (latency_cnt)
-//          - Software computes average: latency_sum / latency_cnt
-//          - Requires: FATORI_FT_LAYER_1 + _2 + _3 + _4 in hardware
-//
-// CONFIGURATION:
-// --------------
-// Set METRICS_LAYER at compile time (0-5) to enable corresponding metrics.
-// This must match the hardware configuration (FATORI_MHPMCOUNTER_NUM and
-// FATORI_FT_LAYER_x defines).
-// Example: -DMETRICS_LAYER=4 enables Layers 0-4 (HPM + timing metrics).
-//
-// =============================================================================
 
 #ifndef IOB_CSR_H
 #define IOB_CSR_H
@@ -55,9 +16,42 @@
 #include <stdint.h>
 #include <string.h>
 
-//=============================================================================
+// =============================================================================
+// METRICS_LAYER DEFINITIONS
+// =============================================================================
+//
+// Layer 0: Baseline - only mcycle/minstret (no HPM, no FATORI)
+//          CSRs: 0xB00 (mcycle), 0xB02 (minstret) + high halves
+//
+// Layer 1: Performance Monitoring - adds HPM counters
+//          CSRs: + 0xB03-0xB0C (mhpmcounter3-12)
+//          Requires: FATORI_MHPMCOUNTER_NUM >= 10 in hardware
+//
+// Layer 2: Basic Error Counting - adds FATORI error counters
+//          CSRs: + 0xBC1 (minor_cnt), 0xBC2 (major_cnt)
+//          CSRs (FATORI_FI only): + 0xBC3 (reg_inj_cnt), 0xBC4 (logic_inj_cnt)
+//          Requires: FATORI_FT_LAYER_1 in hardware
+//
+// Layer 3: Correction Tracking - adds correction and major breakdown
+//          CSRs: + 0xBC5 (corrected_cnt), 0xBC6 (major_internal_cnt),
+//                  0xBC7 (major_bus_cnt), 0xBC8 (double_fault_cnt)
+//          Requires: FATORI_FT_LAYER_1 + _2 in hardware
+//
+// Layer 4: Detection Latency - adds timing metrics
+//          CSRs: + 0xBC9 (cycles_min), 0xBCA (cycles_maj),
+//                  0xBCB (detect_latency)
+//          Requires: FATORI_FT_LAYER_1 + _2 + _3 in hardware
+//
+// Layer 5: Latency Statistics - adds statistical accumulators
+//          CSRs: + 0xBCC (latency_sum), 0xBCD (latency_cnt)
+//          Software computes average: latency_sum / latency_cnt
+//          Requires: FATORI_FT_LAYER_1 + _2 + _3 + _4 in hardware
+//
+// =============================================================================
+
+// =============================================================================
 // CSR Read Macro
-//=============================================================================
+// =============================================================================
 
 #define read_csr_num(csr_num)                                                  \
   ({                                                                           \
@@ -66,13 +60,14 @@
     __tmp;                                                                     \
   })
 
-//=============================================================================
-// Standard RISC-V Performance Counters (Always Available - Layer 0+)
-//=============================================================================
+// =============================================================================
+// Standard RISC-V Performance Counters (Always Available — Layer 0+)
+// =============================================================================
 
-// --- mcycle: Cycle counter (64-bit) ---
 static inline uint32_t read_mcycle_low(void) { return read_csr_num(0xB00); }
 static inline uint32_t read_mcycle_high(void) { return read_csr_num(0xB80); }
+static inline uint32_t read_minstret_low(void) { return read_csr_num(0xB02); }
+static inline uint32_t read_minstret_high(void) { return read_csr_num(0xB82); }
 
 static inline void print_mcycle(void) {
   uint32_t hi = read_mcycle_high();
@@ -80,34 +75,40 @@ static inline void print_mcycle(void) {
   printf("mcycle: 0x%08x%08x\n", hi, lo);
 }
 
-// --- minstret: Instruction counter (64-bit) ---
-static inline uint32_t read_minstret_low(void) { return read_csr_num(0xB02); }
-static inline uint32_t read_minstret_high(void) { return read_csr_num(0xB82); }
-
 static inline void print_minstret(void) {
   uint32_t hi = read_minstret_high();
   uint32_t lo = read_minstret_low();
   printf("minstret: 0x%08x%08x\n", hi, lo);
 }
 
-//=============================================================================
-// Hardware Performance Monitor (HPM) Counters (mhpmcounter3-12)
-// Layer 1+: These require FATORI_MHPMCOUNTER_NUM >= 10 in hardware
-//=============================================================================
+// =============================================================================
+// HPM Counters (mhpmcounter3-12) — Layer 1+
+// =============================================================================
 
 #if METRICS_LAYER >= 1
 
-// --- mhpmcounter3: Data Memory Stall Cycles ---
 static inline uint32_t read_hpm_lsu_busy(void) { return read_csr_num(0xB03); }
+static inline uint32_t read_hpm_ifetch_stall(void) {
+  return read_csr_num(0xB04);
+}
+static inline uint32_t read_hpm_loads(void) { return read_csr_num(0xB05); }
+static inline uint32_t read_hpm_stores(void) { return read_csr_num(0xB06); }
+static inline uint32_t read_hpm_jumps(void) { return read_csr_num(0xB07); }
+static inline uint32_t read_hpm_branches(void) { return read_csr_num(0xB08); }
+static inline uint32_t read_hpm_branches_taken(void) {
+  return read_csr_num(0xB09);
+}
+static inline uint32_t read_hpm_compressed(void) { return read_csr_num(0xB0A); }
+static inline uint32_t read_hpm_multiply_stalls(void) {
+  return read_csr_num(0xB0B);
+}
+static inline uint32_t read_hpm_divide_stalls(void) {
+  return read_csr_num(0xB0C);
+}
 
 static inline void print_hpm_lsu_busy(void) {
   uint32_t val = read_hpm_lsu_busy();
   printf("hpm_lsu_busy: 0x%08x\n", val);
-}
-
-// --- mhpmcounter4: I-Fetch Stall Cycles ---
-static inline uint32_t read_hpm_ifetch_stall(void) {
-  return read_csr_num(0xB04);
 }
 
 static inline void print_hpm_ifetch_stall(void) {
@@ -115,41 +116,24 @@ static inline void print_hpm_ifetch_stall(void) {
   printf("hpm_ifetch_stall: 0x%08x\n", val);
 }
 
-// --- mhpmcounter5: Load Operations ---
-static inline uint32_t read_hpm_loads(void) { return read_csr_num(0xB05); }
-
 static inline void print_hpm_loads(void) {
   uint32_t val = read_hpm_loads();
   printf("hpm_loads: 0x%08x\n", val);
 }
-
-// --- mhpmcounter6: Store Operations ---
-static inline uint32_t read_hpm_stores(void) { return read_csr_num(0xB06); }
 
 static inline void print_hpm_stores(void) {
   uint32_t val = read_hpm_stores();
   printf("hpm_stores: 0x%08x\n", val);
 }
 
-// --- mhpmcounter7: Jump Instructions ---
-static inline uint32_t read_hpm_jumps(void) { return read_csr_num(0xB07); }
-
 static inline void print_hpm_jumps(void) {
   uint32_t val = read_hpm_jumps();
   printf("hpm_jumps: 0x%08x\n", val);
 }
 
-// --- mhpmcounter8: Branch Instructions (Total) ---
-static inline uint32_t read_hpm_branches(void) { return read_csr_num(0xB08); }
-
 static inline void print_hpm_branches(void) {
   uint32_t val = read_hpm_branches();
   printf("hpm_branches: 0x%08x\n", val);
-}
-
-// --- mhpmcounter9: Branches Taken ---
-static inline uint32_t read_hpm_branches_taken(void) {
-  return read_csr_num(0xB09);
 }
 
 static inline void print_hpm_branches_taken(void) {
@@ -157,27 +141,14 @@ static inline void print_hpm_branches_taken(void) {
   printf("hpm_branches_taken: 0x%08x\n", val);
 }
 
-// --- mhpmcounter10: Compressed Instructions (requires RV32C) ---
-static inline uint32_t read_hpm_compressed(void) { return read_csr_num(0xB0A); }
-
 static inline void print_hpm_compressed(void) {
   uint32_t val = read_hpm_compressed();
   printf("hpm_compressed: 0x%08x\n", val);
 }
 
-// --- mhpmcounter11: Multiply Stalls (requires RV32M) ---
-static inline uint32_t read_hpm_multiply_stalls(void) {
-  return read_csr_num(0xB0B);
-}
-
 static inline void print_hpm_multiply_stalls(void) {
   uint32_t val = read_hpm_multiply_stalls();
   printf("hpm_multiply_stalls: 0x%08x\n", val);
-}
-
-// --- mhpmcounter12: Divide Stalls (requires RV32M) ---
-static inline uint32_t read_hpm_divide_stalls(void) {
-  return read_csr_num(0xB0C);
 }
 
 static inline void print_hpm_divide_stalls(void) {
@@ -187,18 +158,18 @@ static inline void print_hpm_divide_stalls(void) {
 
 #endif // METRICS_LAYER >= 1
 
-//=============================================================================
-// FATORI Fault Tolerance Metrics (Layer-Gated, Custom CSRs 0xBC0-0xBC8)
-// These are read-only custom machine-mode CSRs for fault injection metrics
-//=============================================================================
+// =============================================================================
+// FATORI Fault Tolerance Metrics — Layer 2+
+// Custom read-only machine-mode CSRs, 0xBC1–0xBCD
+// =============================================================================
 
 #if METRICS_LAYER >= 2
-//-----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 // Layer 2: Basic Error Counting
 // Requires: FATORI_FT_LAYER_1 in hardware
-//-----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 
-// --- 0xBC1: Minor Error Count (16-bit) ---
+// 0xBC1: Minor Error Count (16-bit)
 static inline uint32_t read_fatori_minor_cnt(void) {
   return read_csr_num(0xBC1);
 }
@@ -208,7 +179,7 @@ static inline void print_fatori_minor_cnt(void) {
   printf("fatori_minor_cnt: %u\n", val);
 }
 
-// --- 0xBC2: Major Error Count (16-bit) ---
+// 0xBC2: Major Error Count (16-bit)
 static inline uint32_t read_fatori_major_cnt(void) {
   return read_csr_num(0xBC2);
 }
@@ -218,81 +189,136 @@ static inline void print_fatori_major_cnt(void) {
   printf("fatori_major_cnt: %u\n", val);
 }
 
-// --- 0xBC0: Total Error Count (computed as minor + major) ---
-static inline uint32_t read_fatori_err_cnt(void) {
-  // Compute total: minor_cnt (0xBC1) + major_cnt (0xBC2)
-  return read_fatori_minor_cnt() + read_fatori_major_cnt();
+// =============================================================================
+// FATORI Fault Injection Counters — Gated by FATORI_FI
+// These CSRs only exist when FATORI_FI is enabled in hardware
+// =============================================================================
+
+#if FATORI_FI
+// -----------------------------------------------------------------------------
+// Fault Injection Metrics (inside FATORI_FT_LAYER_1)
+// Reading these without FATORI_FI causes illegal instruction trap
+// -----------------------------------------------------------------------------
+
+// 0xBC3: Register injection count
+static inline uint32_t read_fatori_reg_inj_cnt(void) {
+  return read_csr_num(0xBC3);
 }
 
-static inline void print_fatori_err_cnt(void) {
-  uint32_t val = read_fatori_err_cnt();
-  printf("fatori_err_cnt: %u\n", val);
+static inline void print_fatori_reg_inj_cnt(void) {
+  uint32_t val = read_fatori_reg_inj_cnt();
+  printf("fatori_reg_inj_cnt: %u\n", val);
 }
+
+// 0xBC4: Logic injection count
+static inline uint32_t read_fatori_logic_inj_cnt(void) {
+  return read_csr_num(0xBC4);
+}
+
+static inline void print_fatori_logic_inj_cnt(void) {
+  uint32_t val = read_fatori_logic_inj_cnt();
+  printf("fatori_logic_inj_cnt: %u\n", val);
+}
+
+#endif // FATORI_FI
+
 #endif // METRICS_LAYER >= 2
 
 #if METRICS_LAYER >= 3
-//-----------------------------------------------------------------------------
-// Layer 3: Correction Tracking
+// -----------------------------------------------------------------------------
+// Layer 3: Correction Tracking + Major Breakdown
 // Requires: FATORI_FT_LAYER_1 + _2 in hardware
-//-----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 
-// --- 0xBC3: Corrected Errors Count (16-bit) ---
+// 0xBC5: Corrected Error Count
 static inline uint32_t read_fatori_corrected_cnt(void) {
-  return read_csr_num(0xBC3);
+  return read_csr_num(0xBC5);
 }
 
 static inline void print_fatori_corrected_cnt(void) {
   uint32_t val = read_fatori_corrected_cnt();
   printf("fatori_corrected_cnt: %u\n", val);
 }
+
+// 0xBC6: Internal Major Error Count
+static inline uint32_t read_fatori_major_internal_cnt(void) {
+  return read_csr_num(0xBC6);
+}
+
+static inline void print_fatori_major_internal_cnt(void) {
+  uint32_t val = read_fatori_major_internal_cnt();
+  printf("fatori_major_internal_cnt: %u\n", val);
+}
+
+// 0xBC7: Bus Major Error Count
+static inline uint32_t read_fatori_major_bus_cnt(void) {
+  return read_csr_num(0xBC7);
+}
+
+static inline void print_fatori_major_bus_cnt(void) {
+  uint32_t val = read_fatori_major_bus_cnt();
+  printf("fatori_major_bus_cnt: %u\n", val);
+}
+
+// 0xBC8: Double Fault Count
+static inline uint32_t read_fatori_double_fault_cnt(void) {
+  return read_csr_num(0xBC8);
+}
+
+static inline void print_fatori_double_fault_cnt(void) {
+  uint32_t val = read_fatori_double_fault_cnt();
+  printf("fatori_double_fault_cnt: %u\n", val);
+}
+
 #endif // METRICS_LAYER >= 3
 
 #if METRICS_LAYER >= 4
-//-----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 // Layer 4: Detection Latency
 // Requires: FATORI_FT_LAYER_1 + _2 + _3 in hardware
-//-----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 
-// --- 0xBC4: Cycles to First Minor Error (32-bit) ---
+// 0xBC9: Cycles to first minor error
 static inline uint32_t read_fatori_cycles_min(void) {
-  return read_csr_num(0xBC4);
+  return read_csr_num(0xBC9);
 }
 
 static inline void print_fatori_cycles_min(void) {
   uint32_t val = read_fatori_cycles_min();
-  printf("fatori_cycles_min: %u cycles\n", val);
+  printf("fatori_cycles_min: %u\n", val);
 }
 
-// --- 0xBC5: Cycles to First Major Error (32-bit) ---
+// 0xBCA: Cycles to first major error
 static inline uint32_t read_fatori_cycles_maj(void) {
-  return read_csr_num(0xBC5);
+  return read_csr_num(0xBCA);
 }
 
 static inline void print_fatori_cycles_maj(void) {
   uint32_t val = read_fatori_cycles_maj();
-  printf("fatori_cycles_maj: %u cycles\n", val);
+  printf("fatori_cycles_maj: %u\n", val);
 }
 
-// --- 0xBC6: Last Detection Latency (16-bit) ---
+// 0xBCB: Last injection-to-detection latency
 static inline uint32_t read_fatori_detect_latency(void) {
-  return read_csr_num(0xBC6);
+  return read_csr_num(0xBCB);
 }
 
 static inline void print_fatori_detect_latency(void) {
   uint32_t val = read_fatori_detect_latency();
-  printf("fatori_detect_latency: %u cycles\n", val);
+  printf("fatori_detect_latency: %u\n", val);
 }
+
 #endif // METRICS_LAYER >= 4
 
 #if METRICS_LAYER >= 5
-//-----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 // Layer 5: Latency Statistics
 // Requires: FATORI_FT_LAYER_1 + _2 + _3 + _4 in hardware
-//-----------------------------------------------------------------------------
+// -----------------------------------------------------------------------------
 
-// --- 0xBC7: Latency Sum (32-bit) ---
+// 0xBCC: Accumulated detection latency sum
 static inline uint32_t read_fatori_latency_sum(void) {
-  return read_csr_num(0xBC7);
+  return read_csr_num(0xBCC);
 }
 
 static inline void print_fatori_latency_sum(void) {
@@ -300,9 +326,9 @@ static inline void print_fatori_latency_sum(void) {
   printf("fatori_latency_sum: %u\n", val);
 }
 
-// --- 0xBC8: Latency Count (16-bit) ---
+// 0xBCD: Detection event count
 static inline uint32_t read_fatori_latency_cnt(void) {
-  return read_csr_num(0xBC8);
+  return read_csr_num(0xBCD);
 }
 
 static inline void print_fatori_latency_cnt(void) {
@@ -310,7 +336,7 @@ static inline void print_fatori_latency_cnt(void) {
   printf("fatori_latency_cnt: %u\n", val);
 }
 
-// --- Computed: Average Detection Latency (software-computed) ---
+// Computed: Average Detection Latency (software-computed)
 static inline float compute_avg_latency(void) {
   uint32_t sum = read_fatori_latency_sum();
   uint32_t cnt = read_fatori_latency_cnt();
@@ -324,20 +350,19 @@ static inline void print_avg_latency(void) {
   float avg = compute_avg_latency();
   printf("fatori_avg_latency: %.2f cycles\n", avg);
 }
+
 #endif // METRICS_LAYER >= 5
 
-//=============================================================================
-// Print Functions: Display All Available Counters
-//=============================================================================
+// =============================================================================
+// Aggregated Print Functions
+// =============================================================================
 
-// Print all standard performance counters (Layer 0+)
 static inline void print_all_standard_csrs(void) {
   uart_puts("\n=== Standard Performance Counters ===\n");
   print_mcycle();
   print_minstret();
 }
 
-// Print all HPM counters (Layer 1+)
 static inline void print_all_hpm_csrs(void) {
 #if METRICS_LAYER >= 1
   uart_puts("\n=== HPM Counters ===\n");
@@ -354,19 +379,26 @@ static inline void print_all_hpm_csrs(void) {
 #endif
 }
 
-// Print all FATORI fault tolerance metrics (layer-gated)
 static inline void print_all_fatori_csrs(void) {
 #if METRICS_LAYER >= 2
   uart_puts("\n=== FATORI Fault Tolerance Metrics ===\n");
   uart_puts("Layer 2: Error Counting\n");
-  print_fatori_err_cnt();
   print_fatori_minor_cnt();
   print_fatori_major_cnt();
+
+#if FATORI_FI
+  uart_puts("\nFault Injection Counters (FATORI_FI enabled)\n");
+  print_fatori_reg_inj_cnt();
+  print_fatori_logic_inj_cnt();
+#endif
 #endif
 
 #if METRICS_LAYER >= 3
-  uart_puts("\nLayer 3: Correction Tracking\n");
+  uart_puts("\nLayer 3: Correction + Major Breakdown\n");
   print_fatori_corrected_cnt();
+  print_fatori_major_internal_cnt();
+  print_fatori_major_bus_cnt();
+  print_fatori_double_fault_cnt();
 #endif
 
 #if METRICS_LAYER >= 4
@@ -384,7 +416,6 @@ static inline void print_all_fatori_csrs(void) {
 #endif
 }
 
-// Print ALL available CSRs
 static inline void print_all_csrs(void) {
   uart_puts("\n=================================================\n");
   uart_puts("CSRs - METRICS_LAYER = ");
@@ -400,34 +431,29 @@ static inline void print_all_csrs(void) {
   uart_puts("\n\n");
 }
 
-//=============================================================================
-// Buffer Write Functions: Serialize CSRs for UART Transfer
-//=============================================================================
+// =============================================================================
+// Buffer Serialisation Functions (for UART file transfer via metrics.txt)
+// =============================================================================
 
-// Helper: Append formatted string to buffer (baremetal-safe)
-// Assumes METRICS_BUFFER_SIZE is defined by caller
 #ifndef METRICS_BUFFER_SIZE
 #define METRICS_BUFFER_SIZE 8192
 #endif
 
+// Append formatted string to buffer (baremetal-safe)
 static inline int append_to_buffer(char *buffer, int offset, const char *format,
                                    ...) {
   va_list args;
   va_start(args, format);
 
-  // Calculate remaining space in buffer
   int remaining = METRICS_BUFFER_SIZE - offset;
   if (remaining <= 0) {
     va_end(args);
-    return offset; // Buffer full, no more writes
+    return offset;
   }
 
-  // Use bounds-checked vsnprintf_ from iob_printf.h
   int written = vsnprintf_(buffer + offset, remaining, format, args);
   va_end(args);
 
-  // vsnprintf_ returns number of chars that would be written (excluding \0)
-  // Cap at remaining space to prevent overflow
   if (written > remaining - 1) {
     written = remaining - 1;
   }
@@ -435,7 +461,6 @@ static inline int append_to_buffer(char *buffer, int offset, const char *format,
   return offset + written;
 }
 
-// Write all standard CSRs to buffer (Layer 0+)
 static inline int write_standard_csrs_to_buffer(char *buffer, int offset,
                                                 const char *stage) {
   uint32_t mcycle_hi = read_mcycle_high();
@@ -450,7 +475,6 @@ static inline int write_standard_csrs_to_buffer(char *buffer, int offset,
   return offset;
 }
 
-// Write all HPM CSRs to buffer (Layer 1+)
 static inline int write_hpm_csrs_to_buffer(char *buffer, int offset,
                                            const char *stage) {
 #if METRICS_LAYER >= 1
@@ -478,21 +502,32 @@ static inline int write_hpm_csrs_to_buffer(char *buffer, int offset,
   return offset;
 }
 
-// Write all FATORI CSRs to buffer (layer-gated)
 static inline int write_fatori_csrs_to_buffer(char *buffer, int offset,
                                               const char *stage) {
 #if METRICS_LAYER >= 2
-  offset = append_to_buffer(buffer, offset, "[%s] fatori_err_cnt,%u\n", stage,
-                            read_fatori_err_cnt());
   offset = append_to_buffer(buffer, offset, "[%s] fatori_minor_cnt,%u\n", stage,
                             read_fatori_minor_cnt());
   offset = append_to_buffer(buffer, offset, "[%s] fatori_major_cnt,%u\n", stage,
                             read_fatori_major_cnt());
+
+#if FATORI_FI
+  offset = append_to_buffer(buffer, offset, "[%s] fatori_reg_inj_cnt,%u\n",
+                            stage, read_fatori_reg_inj_cnt());
+  offset = append_to_buffer(buffer, offset, "[%s] fatori_logic_inj_cnt,%u\n",
+                            stage, read_fatori_logic_inj_cnt());
+#endif
 #endif
 
 #if METRICS_LAYER >= 3
   offset = append_to_buffer(buffer, offset, "[%s] fatori_corrected_cnt,%u\n",
                             stage, read_fatori_corrected_cnt());
+  offset =
+      append_to_buffer(buffer, offset, "[%s] fatori_major_internal_cnt,%u\n",
+                       stage, read_fatori_major_internal_cnt());
+  offset = append_to_buffer(buffer, offset, "[%s] fatori_major_bus_cnt,%u\n",
+                            stage, read_fatori_major_bus_cnt());
+  offset = append_to_buffer(buffer, offset, "[%s] fatori_double_fault_cnt,%u\n",
+                            stage, read_fatori_double_fault_cnt());
 #endif
 
 #if METRICS_LAYER >= 4
@@ -516,8 +551,6 @@ static inline int write_fatori_csrs_to_buffer(char *buffer, int offset,
   return offset;
 }
 
-// Write ALL CSRs to buffer with stage label
-// Returns: number of bytes written to buffer
 static inline int write_all_csrs_to_buffer(char *buffer, int offset,
                                            const char *stage) {
   offset = write_standard_csrs_to_buffer(buffer, offset, stage);

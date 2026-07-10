@@ -59,16 +59,6 @@ foreach file [split $VSRC \ ] {
     }
 }
 
-#verilog sources, vivado IPs, use file extension
-foreach file [split $VSRC \ ] {
-    puts $file
-    if { [ file extension $file ] == ".edif" } {
-        read_edif $file
-    } elseif {$file != "" && $file != " " && $file != "\n"} {
-        read_verilog -sv $file
-    }
-}
-
 #read board properties
 source vivado/$BOARD/board.tcl
 
@@ -97,7 +87,7 @@ if { $IS_FPGA == "1" } {
     if {[file exists "vivado/$SDC_PREFIX\_tool.sdc"]} {
         read_xdc vivado/$SDC_PREFIX\_tool.sdc
     }
-    eval synth_design -include_dirs ../src -include_dirs ../common_src -include_dirs ./src -include_dirs ./vivado/$BOARD $SYNTH_FLAGS -part $PART -top $NAME -verbose
+    eval synth_design -include_dirs ../src -include_dirs ../common_src -include_dirs ./src -include_dirs ./vivado/$BOARD $SYNTH_FLAGS -part $PART -top $NAME -keep_equivalent_registers -verbose
 } else {
     #read design constraints
     puts "Out of context synthesis"

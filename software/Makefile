@@ -36,7 +36,6 @@ TOOLCHAIN_PREFIX ?=riscv64-unknown-elf-
 CFLAGS ?=-Os -nostdlib -march=$(MFLAGS) -mabi=ilp32 --specs=nano.specs -Wcast-align=strict $(USER_CFLAGS)
 LFLAGS ?= -Wl,-L,src,-Bstatic,-T,$(TEMPLATE_LDS),--strip-debug
 LLIBS ?=-lc -lgcc -lnosys
-# LLIBS ?=-lc -lm -lgcc -lc -lgcc -lnosys
 INCLUDES ?=-I. -Isrc
 
 #########################################
